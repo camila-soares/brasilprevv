@@ -1,0 +1,393 @@
+openapi: 3.0.3
+info:
+  title: 10 APP FOOTBALL API
+  version: 0.1.0
+  description: |
+    Contrato mínimo para autenticação, gating, billing (Stripe) e administração.
+servers:
+  - url: https://api.10appfootball.com.br
+
+tags:
+  - name: Auth
+  - name: Billing
+  - name: Stripe
+  - name: Admin
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+      required: [message]
+
+    Me:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, user]
+        blocked:
+          type: boolean
+        subscription:
+          type: object
+          properties:
+            plan:
+              type: string
+              enum: [free, amador, pro, premium]
+            status:
+              type: string
+              enum: [active, canceled, past_due, incomplete]
+            current_period_end:
+              type: string
+              format: date-time
+              nullable: true
+          required: [plan, status]
+      required: [id, email, role, blocked, subscription]
+
+    CheckoutSessionRequest:
+      type: object
+      properties:
+        plan:
+          type: string
+          enum: [amador, pro, premium]
+        successUrl:
+          type: string
+        cancelUrl:
+          type: string
+      required: [plan]
+
+    CheckoutSessionResponse:
+      type: object
+      properties:
+        url:
+          type: string
+      required: [url]
+
+    PortalSessionRequest:
+      type: object
+      properties:
+        returnUrl:
+          type: string
+      required: []
+
+    PortalSessionResponse:
+      type: object
+      properties:
+        url:
+          type: string
+      required: [url]
+
+    AdminUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [admin, user]
+        blocked:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+      required: [id, email, role, blocked, created_at]
+
+    AdminSubscriber:
+      allOf:
+        - $ref: '#/components/schemas/AdminUser'
+        - type: object
+          properties:
+            plan:
+              type: string
+              enum: [free, amador, pro, premium]
+            status:
+              type: string
+              enum: [active, canceled, past_due, incomplete]
+            current_period_end:
+              type: string
+              format: date-time
+              nullable: true
+
+paths:
+  /health:
+    get:
+      summary: Healthcheck
+      responses:
+        '200':
+          description: OK
+
+  /me:
+    get:
+      tags: [Auth]
+      summary: Retorna o usuário atual + assinatura
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (blocked/gating)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /billing/checkout-session:
+    post:
+      tags: [Billing]
+      summary: Cria Stripe Checkout Session para assinatura
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutSessionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutSessionResponse'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (blocked/gating)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /billing/portal-session:
+    post:
+      tags: [Billing]
+      summary: Cria Stripe Customer Portal Session
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PortalSessionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PortalSessionResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (blocked/gating)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /stripe/webhook:
+    post:
+      tags: [Stripe]
+      summary: Webhook do Stripe (assinaturas)
+      description: |
+        Endpoint deve validar assinatura Stripe (STRIPE_WEBHOOK_SECRET) e processar eventos.
+        Não exige Bearer token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: OK
+        '400':
+          description: Invalid signature / payload
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: Lista usuários (admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminUser'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/subscribers:
+    get:
+      tags: [Admin]
+      summary: Lista assinantes (admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminSubscriber'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/users/{userId}/block:
+    post:
+      tags: [Admin]
+      summary: Bloqueia usuário (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/users/{userId}/unblock:
+    post:
+      tags: [Admin]
+      summary: Desbloqueia usuário (admin)
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: No Content
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/export/users.csv:
+    get:
+      tags: [Admin]
+      summary: Exporta usuários em CSV (admin)
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: CSV
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden (not admin)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
