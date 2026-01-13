@@ -18,6 +18,7 @@ Este repositório contém a **especificação técnica completa** do sistema **1
 - **Admin (Web)**: `docs/10-app-football/07-admin-panel.md`
 - **Wizard de criação de artes (sem prompt longo)**: `docs/10-app-football/08-art-wizard-spec.md`
 - **Identidade visual / UI**: `docs/10-app-football/09-ui-style-guide.md`
+- **Runbook de implantação (produção)**: `docs/10-app-football/10-deployment-runbook.md`
 
 ## Stack obrigatória (baseline)
 
